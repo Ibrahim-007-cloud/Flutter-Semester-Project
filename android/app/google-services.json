@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "887378977576",
+    "project_id": "tekken-260cb",
+    "storage_bucket": "tekken-260cb.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:887378977576:android:70ae80b3cf9aa1567ba61d",
+        "android_client_info": {
+          "package_name": "com.example.flutter_projects"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBNyQ5aelXUKSfldutJ4o_o5EIMRVg2f7Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

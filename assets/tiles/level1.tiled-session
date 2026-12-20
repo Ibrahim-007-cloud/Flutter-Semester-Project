@@ -1,0 +1,46 @@
+{
+    "activeFile": "level1.tmx",
+    "expandedProjectPaths": [
+        "."
+    ],
+    "fileStates": {
+        "level1.tmx": {
+            "scale": 0.75,
+            "selectedLayer": 1,
+            "viewCenter": {
+                "x": 478,
+                "y": 456
+            }
+        },
+        "level1Sky.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        },
+        "level1TileSet.tsx": {
+            "scaleInDock": 1,
+            "scaleInEditor": 1
+        }
+    },
+    "last.imagePath": "C:/develop/flutter_projects/assets/images",
+    "map.height": 30,
+    "map.lastUsedFormat": "tmx",
+    "map.tileHeight": 16,
+    "map.tileWidth": 16,
+    "map.width": 60,
+    "openFiles": [
+        "level1TileSet.tsx",
+        "level1.tmx",
+        "level1Sky.tsx"
+    ],
+    "project": "level1.tiled-project",
+    "recentFiles": [
+        "level1TileSet.tsx",
+        "level1Sky.tsx",
+        "level1.tmx"
+    ],
+    "tileset.lastUsedFormat": "tsx",
+    "tileset.tileSize": {
+        "height": 16,
+        "width": 16
+    }
+}
