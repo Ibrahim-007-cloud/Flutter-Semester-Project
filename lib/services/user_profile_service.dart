@@ -9,7 +9,7 @@ import '../models/user_profile.dart';
 /// stats is done exclusively by the trusted Cloud Functions backend.
 class UserProfileService {
   UserProfileService({FirebaseFirestore? firestore})
-      : _db = firestore ?? FirebaseFirestore.instance;
+    : _db = firestore ?? FirebaseFirestore.instance;
 
   final FirebaseFirestore _db;
 
@@ -31,19 +31,30 @@ class UserProfileService {
   }
 
   /// Creates the profile document for a freshly registered account.
+
   Future<void> createInitialProfile({
     required String uid,
     required String username,
     required String email,
-  }) {
-    return _users.doc(uid).set({
-      'uid': uid,
-      'username': username.trim(),
-      'email': email.trim(),
-      'createdAt': FieldValue.serverTimestamp(),
-      'matchesPlayed': 0,
-      'matchesWon': 0,
-      'matchesLost': 0,
+  }) async {
+    final ref = _users.doc(uid);
+
+    await _db.runTransaction((transaction) async {
+      final snapshot = await transaction.get(ref);
+
+      if (snapshot.exists) {
+        return;
+      }
+
+      transaction.set(ref, {
+        'uid': uid,
+        'username': username.trim(),
+        'email': email.trim(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'matchesPlayed': 0,
+        'matchesWon': 0,
+        'matchesLost': 0,
+      });
     });
   }
 

@@ -305,7 +305,7 @@ class ArenaGame extends FlameGame {
     _p2Character = config.p2Character;
 
     _camera = CameraComponent(world: world);
-    _camera!.viewfinder.anchor = Anchor.center;
+    _camera!.viewfinder.anchor = Anchor.topLeft;
     _fitCamera(force: true);
     add(_camera!);
 
@@ -453,11 +453,16 @@ class ArenaGame extends FlameGame {
     if (zoom <= 0) return;
     cam.viewfinder.zoom = zoom;
     cam.viewfinder.position.setValues(_arena.width / 2, _arena.height / 2);
+    debugPrint('===== FIT CAMERA =====');
+    debugPrint('Canvas: $size');
+    debugPrint('Arena: ${_arena.width} x ${_arena.height}');
+    debugPrint('Zoom: ${cam.viewfinder.zoom}');
+    debugPrint('Position: ${cam.viewfinder.position}');
+    debugPrint('======================');
     _lastFitW = size.x;
     _lastFitH = size.y;
     _lastFitZoom = _arena.scale;
   }
-
   // ---------------------------------------------------------------------------
   // Public round controls
   // ---------------------------------------------------------------------------
