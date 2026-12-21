@@ -1,0 +1,449 @@
+rules_version = '2';
+
+// PIXEL BLADES — Cloud Firestore security rules.
+//
+// Model:
+//  * users/{uid}          profile + stats. Clients only create their own zeroed
+//                         profile and may edit only their username. Stats change
+//                         only through the Cloud Functions Admin SDK.
+//  * matchmaking/{uid}    random queue entry; pair transactions mark both
+//                         entries matched and create matches/{matchId}.
+//  * matches/{matchId}    match doc. The host (playerUids[0]) writes finishes,
+//                         forfeits, rematches and abandons; the guest
+//                         (playerUids[1]) may only claim a host disconnect while
+//                         the round is still unfinished.
+//  * presence/{uid}       each participant writes only its own presence.
+//  * state/current        host-authored snapshots (host writes, both read).
+//  * matchReports/{id}    offline round reports; create-only for their owner,
+//                         processed by a Cloud Function.
+//  * statLedger/{id}      backend-only idempotency ledger, never client readable.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -------------------------------------------------------------------------
+    // Shared helpers
+    // -------------------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function validUsername(value) {
+      // 3-20 characters, letters/numbers/underscores/spaces, no edge spaces.
+      return value is string
+        && value.matches('^[A-Za-z0-9_][A-Za-z0-9_ ]{1,18}[A-Za-z0-9_]$');
+    }
+
+    function validCharacter(value) {
+      return value in ['knight', 'skeleton', 'warrior'];
+    }
+
+    function validLevel(value) {
+      return value in ['level1', 'level2'];
+    }
+
+    function matchExists(matchId) {
+      return exists(/databases/$(database)/documents/matches/$(matchId));
+    }
+
+    function matchPlayerUids(matchId) {
+      return get(/databases/$(database)/documents/matches/$(matchId)).data.playerUids;
+    }
+
+    function isMatchParticipant(matchId) {
+      return signedIn()
+        && matchExists(matchId)
+        && request.auth.uid in matchPlayerUids(matchId);
+    }
+
+    function queueAfter(uid) {
+      return getAfter(/databases/$(database)/documents/matchmaking/$(uid)).data;
+    }
+
+    // -------------------------------------------------------------------------
+    // Users — profile and stats
+    // -------------------------------------------------------------------------
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'username', 'email', 'createdAt',
+          'matchesPlayed', 'matchesWon', 'matchesLost'
+        ])
+        && request.resource.data.keys().hasAll([
+          'uid', 'username', 'email', 'createdAt',
+          'matchesPlayed', 'matchesWon', 'matchesLost'
+        ])
+        && request.resource.data.uid == uid
+        && validUsername(request.resource.data.username)
+        && request.resource.data.email is string
+        && request.auth.token.email != null
+        && request.resource.data.email.lower() == request.auth.token.email.lower()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.matchesPlayed == 0
+        && request.resource.data.matchesWon == 0
+        && request.resource.data.matchesLost == 0;
+
+      // Only the username may ever change from the client. Stats, email, uid
+      // and createdAt are immutable outside the Admin SDK.
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['username'])
+        && validUsername(request.resource.data.username);
+
+      allow delete: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Matchmaking queue — random opponents only
+    // -------------------------------------------------------------------------
+
+    match /matchmaking/{uid} {
+      function validQueueEnqueue(d, ownerUid) {
+        return d.keys().hasOnly([
+            'uid', 'username', 'characterId', 'status', 'matchId',
+            'joinedAt', 'updatedAt'
+          ])
+          && d.keys().hasAll([
+            'uid', 'username', 'characterId', 'status', 'matchId',
+            'joinedAt', 'updatedAt'
+          ])
+          && d.uid == ownerUid
+          && validUsername(d.username)
+          && validCharacter(d.characterId)
+          && d.status == 'searching'
+          && d.matchId == null
+          && d.joinedAt == request.time
+          && d.updatedAt == request.time;
+      }
+
+      // Any signed-in player needs to query fresh searching entries.
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && validQueueEnqueue(request.resource.data, uid);
+
+      allow update: if signedIn() && (
+        // Owner: keep the entry alive, reset it, or mark it matched after the
+        // owner's own pairing transaction created the match. Marking matched is
+        // only allowed from `searching`, so one queue entry cannot be consumed
+        // by several matches in a row.
+        (request.auth.uid == uid && (
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt'])
+            && resource.data.status == 'searching'
+            && request.resource.data.updatedAt == request.time)
+          || validQueueEnqueue(request.resource.data, uid)
+          || (resource.data.status == 'searching'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'matchId', 'updatedAt'])
+            && request.resource.data.status == 'matched'
+            && request.resource.data.matchId is string
+            && request.resource.data.matchId.size() > 0
+            && request.resource.data.matchId.size() <= 128
+            && request.resource.data.updatedAt == request.time)
+        ))
+        // Another player's pairing transaction claims this searching entry.
+        // The match create rule verifies both queue docs and the participants.
+        || (request.auth.uid != uid
+          && resource.data.status == 'searching'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'matchId', 'updatedAt'])
+          && request.resource.data.status == 'matched'
+          && request.resource.data.matchId is string
+          && request.resource.data.matchId.size() > 0
+          && request.resource.data.matchId.size() <= 128
+          && request.resource.data.updatedAt == request.time)
+      );
+
+      // Owner cancelling the search (or cleaning up a consumed entry).
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    // -------------------------------------------------------------------------
+    // Online matches
+    // -------------------------------------------------------------------------
+
+    match /matches/{matchId} {
+      function validMatchPlayer(p, playerUid, number) {
+        return p is map
+          && p.keys().hasOnly(['uid', 'username', 'characterId', 'playerNumber'])
+          && p.keys().hasAll(['uid', 'username', 'characterId', 'playerNumber'])
+          && p.uid == playerUid
+          && validUsername(p.username)
+          && validCharacter(p.characterId)
+          && p.playerNumber == number;
+      }
+
+      function validMatchCreate(d, id) {
+        return d.keys().hasOnly([
+            'playerUids', 'players', 'levelId', 'round', 'status',
+            'winnerUid', 'loserUid', 'finishReason', 'startedAt', 'finishedAt',
+            'createdBy', 'createdAt', 'updatedAt'
+          ])
+          && d.keys().hasAll([
+            'playerUids', 'players', 'levelId', 'round', 'status',
+            'winnerUid', 'loserUid', 'finishReason', 'startedAt', 'finishedAt',
+            'createdBy', 'createdAt', 'updatedAt'
+          ])
+          && d.playerUids is list
+          && d.playerUids.size() == 2
+          && d.playerUids[0] is string
+          && d.playerUids[1] is string
+          && d.playerUids[0] != d.playerUids[1]
+          && d.players is map
+          && d.players.keys().hasOnly(d.playerUids)
+          && validMatchPlayer(d.players[d.playerUids[0]], d.playerUids[0], 1)
+          && validMatchPlayer(d.players[d.playerUids[1]], d.playerUids[1], 2)
+          && validLevel(d.levelId)
+          && d.round == 1
+          && d.status == 'ready'
+          && d.winnerUid == null
+          && d.loserUid == null
+          && d.finishReason == null
+          && d.startedAt == null
+          && d.finishedAt == null
+          && d.createdBy == request.auth.uid
+          && d.createdBy == d.playerUids[1]
+          && d.createdAt == request.time
+          && d.updatedAt == request.time
+          // Both queue entries must be matched to this exact match in the
+          // post-transaction state. (Post-transaction queue data is read with
+          // getAfter because the pairing transaction updates them together
+          // with creating this match document.)
+          && queueAfter(d.playerUids[0]).status == 'matched'
+          && queueAfter(d.playerUids[0]).matchId == id
+          && queueAfter(d.playerUids[1]).status == 'matched'
+          && queueAfter(d.playerUids[1]).matchId == id;
+      }
+
+      function validHostFinish(after, before) {
+        return before.status == 'ready'
+          && after.status == 'finished'
+          && after.diff(before).affectedKeys().hasOnly([
+            'status', 'winnerUid', 'loserUid', 'finishReason', 'finishedAt', 'updatedAt'
+          ])
+          && after.finishReason in ['ko', 'draw', 'opponent_left', 'opponent_disconnected']
+          && (
+            (after.finishReason == 'draw'
+              && after.winnerUid == null
+              && after.loserUid == null)
+            || (after.finishReason != 'draw'
+              && after.winnerUid in before.playerUids
+              && after.loserUid in before.playerUids
+              && ((after.winnerUid == before.playerUids[0] && after.loserUid == before.playerUids[1])
+                || (after.winnerUid == before.playerUids[1] && after.loserUid == before.playerUids[0])))
+          )
+          && after.finishedAt == request.time
+          && after.updatedAt == request.time;
+      }
+
+      function validHostNextRound(after, before) {
+        return before.status == 'finished'
+          && after.status == 'ready'
+          && after.round == before.round + 1
+          && validLevel(after.levelId)
+          && after.winnerUid == null
+          && after.loserUid == null
+          && after.finishReason == null
+          && after.finishedAt == null
+          && after.startedAt == null
+          && after.updatedAt == request.time
+          && after.diff(before).affectedKeys().hasOnly([
+            'round', 'levelId', 'status', 'winnerUid', 'loserUid',
+            'finishReason', 'finishedAt', 'startedAt', 'updatedAt'
+          ]);
+      }
+
+      function validHostAbandon(after, before) {
+        return before.status == 'ready'
+          && after.status == 'abandoned'
+          && after.updatedAt == request.time
+          && after.diff(before).affectedKeys().hasOnly(['status', 'updatedAt']);
+      }
+
+      function validGuestClaim(after, before) {
+        return request.auth.uid == before.playerUids[1]
+          && before.status == 'ready'
+          && after.status == 'finished'
+          && after.winnerUid == request.auth.uid
+          && after.loserUid == before.playerUids[0]
+          && after.finishReason in ['opponent_left', 'opponent_disconnected']
+          && after.finishedAt == request.time
+          && after.updatedAt == request.time
+          && after.diff(before).affectedKeys().hasOnly([
+            'status', 'winnerUid', 'loserUid', 'finishReason', 'finishedAt', 'updatedAt'
+          ]);
+      }
+
+      allow read: if signedIn()
+        && (resource == null || request.auth.uid in resource.data.playerUids);
+
+      allow create: if signedIn()
+        && validMatchCreate(request.resource.data, matchId);
+
+      allow update: if signedIn() && request.auth.uid in resource.data.playerUids && (
+        // Host (playerUids[0]) only.
+        (request.auth.uid == resource.data.playerUids[0] && (
+          validHostFinish(request.resource.data, resource.data)
+          || validHostNextRound(request.resource.data, resource.data)
+          || validHostAbandon(request.resource.data, resource.data)
+        ))
+        // Guest (playerUids[1]) may only claim a host disconnect.
+        || validGuestClaim(request.resource.data, resource.data)
+      );
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // Presence — each participant writes only its own document
+      // -----------------------------------------------------------------------
+
+      match /presence/{uid} {
+        function validPresenceInput(input) {
+          return input is map
+            && input.keys().hasOnly(['move', 'jumpSeq', 'attackSeq'])
+            && input.keys().hasAll(['move', 'jumpSeq', 'attackSeq'])
+            && input.move is int && input.move >= -1 && input.move <= 1
+            && input.jumpSeq is int && input.jumpSeq >= 0
+            && input.attackSeq is int && input.attackSeq >= 0;
+        }
+
+        function validPresenceCreate(d, ownerUid) {
+          return d.keys().hasOnly([
+              'uid', 'ready', 'left', 'rematchRound', 'input', 'lastSeen'
+            ])
+            && d.keys().hasAll([
+              'uid', 'ready', 'left', 'rematchRound', 'input', 'lastSeen'
+            ])
+            && d.uid == ownerUid
+            && d.ready == true
+            && d.left == false
+            && d.rematchRound is int && d.rematchRound >= 1
+            && validPresenceInput(d.input)
+            && d.lastSeen == request.time;
+        }
+
+        function validPresenceUpdate(after, before) {
+          return after.keys().hasOnly([
+              'uid', 'ready', 'left', 'rematchRound', 'input', 'lastSeen'
+            ])
+            && after.uid == before.uid
+            && after.ready == true
+            && after.left is bool
+            && (before.left != true || after.left == true)
+            && after.rematchRound is int
+            && after.rematchRound >= before.rematchRound
+            && after.rematchRound >= 1
+            && validPresenceInput(after.input)
+            && after.lastSeen == request.time;
+        }
+
+        allow read: if isMatchParticipant(matchId);
+
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && isMatchParticipant(matchId)
+          && validPresenceCreate(request.resource.data, uid);
+
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && isMatchParticipant(matchId)
+          && validPresenceUpdate(request.resource.data, resource.data);
+
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // Host-authored state snapshots
+      // -----------------------------------------------------------------------
+
+      match /state/{stateId} {
+        function validFighterSnapshot(s) {
+          return s is map
+            && s.keys().hasOnly(['x', 'y', 'f', 'hp', 'st', 'tok', 't', 'g'])
+            && s.keys().hasAll(['x', 'y', 'f', 'hp', 'st', 'tok', 't', 'g'])
+            && s.x is number
+            && s.y is number
+            && (s.f == 1 || s.f == -1)
+            && s.hp is int && s.hp >= 0
+            && s.st in ['idle', 'run', 'jump', 'attack', 'hit', 'dead']
+            && s.tok is string
+            && s.t is number
+            && s.g is bool;
+        }
+
+        function validStateSnapshot(d) {
+          return d.keys().hasOnly([
+              'seq', 'round', 't', 'p1', 'p2', 'fin', 'w', 'reason', 'cd'
+            ])
+            && d.keys().hasAll([
+              'seq', 'round', 't', 'p1', 'p2', 'fin', 'w', 'reason', 'cd'
+            ])
+            && d.seq is int && d.seq >= 0
+            && d.round is int && d.round >= 1
+            && d.t is number && d.t >= 0
+            && validFighterSnapshot(d.p1)
+            && validFighterSnapshot(d.p2)
+            && d.fin is bool
+            && (d.w == null || (d.w is int && (d.w == 1 || d.w == 2)))
+            && (d.reason == null || d.reason is string)
+            && d.cd is number && d.cd >= 0;
+        }
+
+        allow read: if stateId == 'current' && isMatchParticipant(matchId);
+
+        allow create, update: if stateId == 'current'
+          && signedIn()
+          && matchExists(matchId)
+          && request.auth.uid == matchPlayerUids(matchId)[0]
+          && validStateSnapshot(request.resource.data);
+
+        allow delete: if false;
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // Offline match reports — validated & applied by Cloud Functions
+    // -------------------------------------------------------------------------
+
+    match /matchReports/{reportId} {
+      allow read: if signedIn()
+        && (resource == null || resource.data.reporterUid == request.auth.uid);
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'reporterUid', 'playerUid', 'mode', 'result', 'difficulty',
+          'playerCharacter', 'opponentCharacter', 'levelId', 'createdAt', 'processed'
+        ])
+        && request.resource.data.keys().hasAll([
+          'reporterUid', 'playerUid', 'mode', 'result', 'difficulty',
+          'playerCharacter', 'opponentCharacter', 'levelId', 'createdAt', 'processed'
+        ])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.playerUid == request.auth.uid
+        && request.resource.data.mode == 'offline'
+        && request.resource.data.result in ['win', 'loss', 'draw']
+        && request.resource.data.difficulty in ['easy', 'medium', 'hard']
+        && validCharacter(request.resource.data.playerCharacter)
+        && validCharacter(request.resource.data.opponentCharacter)
+        && validLevel(request.resource.data.levelId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.processed == false;
+
+      allow update, delete: if false;
+    }
+
+    // Idempotency ledger written only by the Admin SDK (rules bypass).
+    match /statLedger/{entryId} {
+      allow read, write: if false;
+    }
+
+    // Deny anything not explicitly matched above.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

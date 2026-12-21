@@ -1,1 +1,42 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"tekken-260cb","appId":"1:887378977576:android:70ae80b3cf9aa1567ba61d","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"tekken-260cb","configurations":{"android":"1:887378977576:android:70ae80b3cf9aa1567ba61d","ios":"1:887378977576:ios:e9fe73d5b102a8957ba61d","macos":"1:887378977576:ios:e9fe73d5b102a8957ba61d","web":"1:887378977576:web:ff5769b2596ef6eb7ba61d","windows":"1:887378977576:web:9e005c5d6e29cc097ba61d"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "tekken-260cb",
+          "appId": "1:887378977576:android:70ae80b3cf9aa1567ba61d",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "tekken-260cb",
+          "configurations": {
+            "android": "1:887378977576:android:70ae80b3cf9aa1567ba61d",
+            "ios": "1:887378977576:ios:e9fe73d5b102a8957ba61d",
+            "macos": "1:887378977576:ios:e9fe73d5b102a8957ba61d",
+            "web": "1:887378977576:web:ff5769b2596ef6eb7ba61d",
+            "windows": "1:887378977576:web:9e005c5d6e29cc097ba61d"
+          }
+        }
+      }
+    }
+  }
+}
