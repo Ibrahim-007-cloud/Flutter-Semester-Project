@@ -589,7 +589,7 @@ class _PadFace extends StatelessWidget {
         decoration: BoxDecoration(
           color: active
               ? color.withValues(alpha: 0.42)
-              : AppColors.bgDeep.withValues(alpha: 0.72),
+              : AppColors.bgDeep.withValues(alpha: 0.35),
           shape: BoxShape.circle,
           border: Border.all(
             color: color.withValues(alpha: active ? 1.0 : 0.8),
