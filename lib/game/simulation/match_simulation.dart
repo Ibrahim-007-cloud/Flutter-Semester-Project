@@ -125,7 +125,7 @@ class MatchSimulation {
   void forceFinish({required int? winnerPlayerNumber, required String reason}) {
     if (finished) return;
     finished = true;
-    winnerPlayerNumber = winnerPlayerNumber;
+    this.winnerPlayerNumber = winnerPlayerNumber;
     finishReason = reason;
     if (winnerPlayerNumber == 1) {
       p2.forceKnockout();
