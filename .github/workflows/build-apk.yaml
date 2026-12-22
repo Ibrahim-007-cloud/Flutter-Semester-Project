@@ -17,6 +17,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+      - name: Flatten the Mossy Ruins arena into one small image
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/bake_level2.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
@@ -46,6 +50,10 @@ jobs:
           fi
           python3 -m json.tool android/app/google-services.json > /dev/null
 
+      - name: Flatten the Mossy Ruins arena into one small image
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/bake_level2.py
       - run: flutter pub get
       - run: flutter build apk --release
 
@@ -61,6 +69,10 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+      - name: Flatten the Mossy Ruins arena into one small image
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 tools/bake_level2.py
       - run: flutter pub get
       - run: flutter build web --release --base-href "/${{ github.event.repository.name }}/"
       - uses: actions/upload-pages-artifact@v3
