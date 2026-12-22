@@ -18,7 +18,7 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Pixel Blades, a 2D pixel-art fighting game.">
 
   <!--
     Uncomment the tag below to lay the app out underneath the parts of the
@@ -35,16 +35,26 @@
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="flutter_projects">
+  <meta name="apple-mobile-web-app-title" content="Pixel Blades">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
   <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>flutter_projects</title>
+  <title>Pixel Blades</title>
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
+  <!-- Shown while the game downloads; removed when Flutter draws its first frame. -->
+  <div id="splash" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#07060d;color:#ffc857;font:bold 32px monospace;text-align:center">
+    PIXEL BLADES
+    <span style="margin-top:14px;color:#a9a3c9;font:14px monospace">Loading the game. The first visit can take a minute or two.</span>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      document.getElementById('splash').remove();
+    });
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader
