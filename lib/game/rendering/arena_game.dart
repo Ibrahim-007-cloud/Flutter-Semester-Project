@@ -243,7 +243,6 @@ class ArenaGame extends FlameGame {
   late CharacterId _p1Character;
   late CharacterId _p2Character;
 
-  CameraComponent? _camera;
   TiledComponent? _tiled;
   FighterComponent? _p1View;
   FighterComponent? _p2View;
@@ -304,10 +303,10 @@ class ArenaGame extends FlameGame {
     _p1Character = config.p1Character;
     _p2Character = config.p2Character;
 
-    _camera = CameraComponent(world: world);
-    _camera!.viewfinder.anchor = Anchor.topLeft;
+    // Reuse FlameGame's built-in camera: adding a second CameraComponent for
+    // the same world would draw the arena twice.
+    camera.viewfinder.anchor = Anchor.center;
     _fitCamera(force: true);
-    add(_camera!);
 
     final generation = ++_loadGeneration;
     await _buildRound(generation);
@@ -440,8 +439,6 @@ class ArenaGame extends FlameGame {
   }
 
   void _fitCamera({bool force = false}) {
-    final cam = _camera;
-    if (cam == null) return;
     if (!force &&
         _lastFitW == size.x &&
         _lastFitH == size.y &&
@@ -451,18 +448,13 @@ class ArenaGame extends FlameGame {
     if (size.x <= 0 || size.y <= 0) return;
     final zoom = math.min(size.x / _arena.width, size.y / _arena.height);
     if (zoom <= 0) return;
-    cam.viewfinder.zoom = zoom;
-    cam.viewfinder.position.setValues(_arena.width / 2, _arena.height / 2);
-    debugPrint('===== FIT CAMERA =====');
-    debugPrint('Canvas: $size');
-    debugPrint('Arena: ${_arena.width} x ${_arena.height}');
-    debugPrint('Zoom: ${cam.viewfinder.zoom}');
-    debugPrint('Position: ${cam.viewfinder.position}');
-    debugPrint('======================');
+    camera.viewfinder.zoom = zoom;
+    camera.viewfinder.position = Vector2(_arena.width / 2, _arena.height / 2);
     _lastFitW = size.x;
     _lastFitH = size.y;
     _lastFitZoom = _arena.scale;
   }
+
   // ---------------------------------------------------------------------------
   // Public round controls
   // ---------------------------------------------------------------------------
