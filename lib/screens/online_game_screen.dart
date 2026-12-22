@@ -16,6 +16,7 @@ import '../game/rendering/arena_game.dart';
 import '../game/simulation/match_simulation.dart';
 import '../models/matchmaking_models.dart';
 import '../models/online_match.dart';
+import '../services/latest_only_sender.dart';
 import '../services/online_match_service.dart';
 import '../widgets/match_hud.dart';
 
@@ -133,6 +134,14 @@ class _OnlineGameScreenState extends State<OnlineGameScreen> {
   int _nextRoundFailures = 0;
   bool _pendingAbandon = false;
   bool _flushingAbandon = false;
+  late final LatestOnlySender<(MatchSnapshot, double)> _stateSender =
+      LatestOnlySender(
+    (state) => _service.publishState(
+      matchId: _matchId,
+      snapshot: state.$1,
+      countdown: state.$2,
+    ),
+  );
 
   // Guest-only bookkeeping.
   int _sentMove = 0;
@@ -471,13 +480,7 @@ class _OnlineGameScreenState extends State<OnlineGameScreen> {
 
   void _publishSnapshot(MatchSnapshot snapshot, double countdown) {
     if (!_isHost || _leaving) return;
-    unawaited(
-      _service.publishState(
-        matchId: _matchId,
-        snapshot: snapshot,
-        countdown: countdown,
-      ),
-    );
+    _stateSender.add((snapshot, countdown));
   }
 
   void _handleHostRoundFinished(ArenaResult result) {
