@@ -1,50 +1,42 @@
-name: Build Flutter APK
-
-on:
-  workflow_dispatch: # Lets you run it manually with a button
-  push:
-    branches: [ "main" ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-
-      - name: Create google-services.json from Secret
-        env:
-          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
-        run: |
-          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
-            echo "ERROR: GOOGLE_SERVICES_JSON secret is empty or missing!"
-            exit 1
-          fi
-          mkdir -p android/app
-          printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-          python3 -m json.tool android/app/google-services.json > /dev/null
-          echo "google-services.json is valid JSON."
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build Release APK
-        run: flutter build apk --release
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-release-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log",
+        "*.local"
+      ]
+    }
+  ],
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "tekken-260cb",
+          "appId": "1:887378977576:android:70ae80b3cf9aa1567ba61d",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "tekken-260cb",
+          "configurations": {
+            "android": "1:887378977576:android:70ae80b3cf9aa1567ba61d",
+            "ios": "1:887378977576:ios:e9fe73d5b102a8957ba61d",
+            "macos": "1:887378977576:ios:e9fe73d5b102a8957ba61d",
+            "web": "1:887378977576:web:ff5769b2596ef6eb7ba61d",
+            "windows": "1:887378977576:web:9e005c5d6e29cc097ba61d"
+          }
+        }
+      }
+    }
+  }
+}
