@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "echo 'Flutter is installed by the build script'",
+  "buildCommand": "bash tools/vercel_build.sh",
+  "outputDirectory": "build/web"
+}
